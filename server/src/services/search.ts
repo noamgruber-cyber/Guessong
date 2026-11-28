@@ -74,6 +74,9 @@ export class SearchService {
       return t === norm || (t.length >= 2 && norm.startsWith(`${t} `) && normalizeTitle(`${r.title} ${r.artist}`).startsWith(norm));
     };
     for (const r of [...live_, ...local].filter(exact).slice(0, 3)) push(r);
+    // Typing an artist's name shows a few of their best-known songs, even when the
+    // live API answers with songs of that title ("Brotherhood" → Brotherhood of Man).
+    if (!backend) for (const r of this.index.artistSongs(q, storefront, 3)) push(r);
     for (const r of live_) push(r);
     for (const r of local) push(r);
     return { results, partial };

@@ -118,6 +118,31 @@ describe('SearchService', () => {
     expect(typed.results[0].title).toBe('Geno');
   });
 
+  it("shows an artist's best-known songs when the query spells the artist's name", async () => {
+    const { search, index } = setup(
+      fakeProvider(async () => Array.from({ length: 10 }, (_, i) => track(`b${i}`, 'Brotherhood', `Band ${i}`))),
+    );
+    index.addFile({
+      version: 1,
+      storefront: 'gb',
+      builtAt: '',
+      tracks: [
+        ['m1', 'Save Your Kisses for Me', 'Brotherhood of Man', 1],
+        ['m2', 'Angelo', 'Brotherhood of Man', 2],
+        ['m3', 'Figaro', 'Brotherhood of Man', 3],
+        ['m4', 'Save Your Kisses for Me (Live)', 'Brotherhood of Man', 4],
+      ],
+    });
+    const res = await search.search('Brotherhood', 'gb');
+    const ids = res.results.map((r) => r.id);
+    // Songs titled "Brotherhood" lead, then the artist's songs, studio versions only.
+    expect(ids.slice(0, 3)).toEqual(['b0', 'b1', 'b2']);
+    expect(ids.slice(3, 6)).toEqual(['m1', 'm2', 'm3']);
+    // A short prefix isn't enough to count as the artist's name.
+    expect(index.artistSongs('bro', 'gb', 3)).toEqual([]);
+    expect(index.artistSongs('brotherhood of man', 'gb', 1).map((r) => r.id)).toEqual(['m1']);
+  });
+
   it('falls back to the local catalog when the live API errors', async () => {
     const { search } = setup(
       fakeProvider(async () => {

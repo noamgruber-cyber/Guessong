@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { normalizeArtist, normalizeTitle, type SearchResultDTO } from '@guessong/shared';
+import { artistTokens, normalizeArtist, normalizeTitle, type SearchResultDTO } from '@guessong/shared';
 
 /** data/catalog/<provider>-<storefront>.json, written by `npm run build-catalog`. */
 export interface CatalogFile {
@@ -17,6 +17,10 @@ interface Entry {
   artist: string;
   titleWords: string[];
   artistWords: string[];
+  /** Each credited artist's normalized name, plus other spellings: ["arik einstein", "אריק איינשטיין", …] */
+  artistNames: string[];
+  /** The whole credit when it's a single artist, in each spelling; empty for duets. */
+  soloNames: string[];
   normTitle: string;
   key: string;
   rank: number;
@@ -30,26 +34,33 @@ const SIDE_VERSION = /\b(live|unplugged|medley|remix|karaoke|instrumental|acoust
 /** Groups of spellings for the same artist (data/catalog/aliases.json). */
 type AliasGroups = string[][];
 
-function aliasWords(artist: string, groups: AliasGroups): string[] {
+function aliasNames(artist: string, groups: AliasGroups): string[] {
   if (!groups.length) return [];
   const hay = ` ${normalizeTitle(artist)} `;
-  const extra: string[] = [];
-  for (const g of groups) {
-    if (g.some((name) => hay.includes(` ${name} `))) extra.push(...g.flatMap((name) => name.split(' ')));
-  }
-  return extra;
+  return groups.filter((g) => g.some((name) => hay.includes(` ${name} `))).flat();
+}
+
+function solo(artist: string, groups: AliasGroups): string[] {
+  const tokens = artistTokens([artist]);
+  if (tokens.size !== 1) return [];
+  const full = normalizeTitle(artist);
+  const group = groups.find((g) => g.includes(full)) ?? [];
+  return [...new Set([...tokens, ...group.map((name) => name.replace(/^the /, ''))])];
 }
 
 function makeEntry(id: string, title: string, artist: string, rank: number, aliases: AliasGroups = []): Entry {
   const normTitle = normalizeTitle(title);
   const artistWords = normalizeTitle(artist).split(' ').filter(Boolean);
+  const aliasList = aliasNames(artist, aliases);
   return {
     id,
     title,
     artist,
     titleWords: normTitle.split(' ').filter(Boolean),
     // Other spellings of the artist's name ("Noa Kirel" / "נועה קירל") match too.
-    artistWords: [...new Set([...artistWords, ...aliasWords(artist, aliases)])],
+    artistWords: [...new Set([...artistWords, ...aliasList.flatMap((name) => name.split(' '))])],
+    artistNames: [...new Set([...artistTokens([artist]), ...aliasList.map((name) => name.replace(/^the /, ''))])],
+    soloNames: solo(artist, aliases),
     normTitle,
     key: `${normTitle}|${normalizeArtist(artist)}`,
     rank,
@@ -124,6 +135,35 @@ export class CatalogIndex {
   get(id: string): { id: string; title: string; artist: string } | undefined {
     const e = this.byId.get(id);
     return e && { id: e.id, title: e.title, artist: e.artist };
+  }
+
+  /**
+   * The best-known songs of an artist whose name the query spells out: "brotherhood"
+   * finds Brotherhood of Man, "taylor" finds Taylor Swift. The query must be at least
+   * half the name, so a short word doesn't pull in every artist that starts with it.
+   */
+  artistSongs(query: string, storefront: string, limit: number): SearchResultDTO[] {
+    const q = normalizeArtist(query);
+    if (q.length < 3) return [];
+    const fits = (n: string) => n === q || (n.startsWith(q) && q.length / n.length >= 0.5);
+    const hits: Entry[] = [];
+    const consider = (e: Entry) => {
+      if (!e.side && e.artistNames.some(fits)) hits.push(e);
+    };
+    for (const e of this.byStorefront.get(storefront) ?? []) consider(e);
+    for (const e of this.extra.values()) consider(e);
+    // The artist on their own first, then duets; most popular first within each.
+    const level = (e: Entry) => (e.soloNames.includes(q) ? 0 : e.soloNames.some(fits) ? 1 : e.artistNames.includes(q) ? 2 : 3);
+    hits.sort((a, b) => level(a) - level(b) || a.rank - b.rank);
+    const seen = new Set<string>();
+    const out: SearchResultDTO[] = [];
+    for (const e of hits) {
+      if (seen.has(e.key)) continue;
+      seen.add(e.key);
+      out.push({ id: e.id, title: e.title, artist: e.artist });
+      if (out.length >= limit) break;
+    }
+    return out;
   }
 
   search(query: string, storefront: string, limit: number): SearchResultDTO[] {
