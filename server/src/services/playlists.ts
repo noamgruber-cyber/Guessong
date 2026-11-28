@@ -76,6 +76,34 @@ export class Playlists {
     };
   }
 
+  private topArtistCache = new Map<string, { songCount: number; artists: string[] }>();
+
+  /** The playlist's most frequent artists (up to 8), recomputed when its size changes. */
+  private topArtists(playlistId: string, songCount: number): string[] {
+    const hit = this.topArtistCache.get(playlistId);
+    if (hit && hit.songCount === songCount) return hit.artists;
+    const counts = new Map<string, number>();
+    for (const r of all<{ artists: string }>(
+      this.db,
+      'SELECT t.artists FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?',
+      playlistId,
+    )) {
+      let names: string[] = [];
+      try {
+        names = JSON.parse(r.artists) as string[];
+      } catch {
+        /* skip a malformed row */
+      }
+      for (const n of names.slice(0, 1)) counts.set(n, (counts.get(n) ?? 0) + 1);
+    }
+    const artists = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([n]) => n);
+    this.topArtistCache.set(playlistId, { songCount, artists });
+    return artists;
+  }
+
   card(p: PlaylistRow, userId: string | null): PlaylistCardDTO {
     const songCount =
       get<{ n: number }>(this.db, 'SELECT COUNT(*) AS n FROM playlist_tracks WHERE playlist_id = ?', p.id)?.n ?? 0;
@@ -91,6 +119,7 @@ export class Playlists {
       me: this.personalBest(p.id, userId),
       source: p.source_type,
       collection: p.collection ?? null,
+      artists: this.topArtists(p.id, songCount),
     };
   }
 

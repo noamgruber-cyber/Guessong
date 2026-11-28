@@ -322,6 +322,10 @@ describe('themed shelves and fun facts', () => {
     expect(he.json.playlists.map((p: any) => p.id)).toContain('israel-at-eurovision');
     const en = await c.req('GET', '/api/v1/playlists?lang=en');
     expect(en.json.playlists.map((p: any) => p.id)).not.toContain('eurovision-winners');
+    // Cards carry their leading artists so Discovery can find a playlist by artist.
+    const eighties = en.json.playlists.find((p: any) => p.id === '80s-hits');
+    expect(eighties.artists).toContain('Michael Jackson');
+    expect(eighties.artists.length).toBeLessThanOrEqual(8);
   });
 
   it('shows the curated fun fact with the answer, never before', async () => {

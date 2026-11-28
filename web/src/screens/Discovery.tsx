@@ -5,10 +5,15 @@ import { api, ApiError, SPOTIFY_LOGIN_URL } from '../api';
 import { primeAudio } from '../audio';
 import { LibrarySheet, SpotifyGames } from '../components/library';
 import { AccountSheet, ImportSheet } from '../components/sheets';
-import { Diamond, Note, PlayIcon, PlusIcon, PodiumIcon, ShareIcon } from '../components/Icons';
+import { Diamond, Note, PlayIcon, PlusIcon, PodiumIcon, SearchIcon, ShareIcon, XIcon } from '../components/Icons';
 import { Artwork, Avatar, RankBadge, ScorePill, Sheet, Spinner } from '../components/ui';
 import { needsSpotifyConnect, useSession } from '../lib/session';
 import { haptic, plural, shareLink, storageGet, storageSet } from '../lib/util';
+
+/** Case- and accent-insensitive text for matching. */
+function fold(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
 
 export function Discovery() {
   const { config, user, toast } = useSession();
@@ -22,6 +27,7 @@ export function Discovery() {
   const [importing, setImporting] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [openWhenLoaded, setOpenWhenLoaded] = useState<string | null>(null);
+  const [find, setFind] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -84,13 +90,21 @@ export function Discovery() {
   const shelves = useMemo(() => [...(data?.collections ?? []), ...(data?.languages ?? [])], [data]);
   // With no saved choice, open on the first language; the themed chips sit in front of it.
   const activeLang = lang && shelves.some((l) => l.code === lang) ? lang : (data?.languages[0]?.code ?? shelves[0]?.code ?? '');
+  // Finding a playlist searches every shelf, by title and by the artists its description names.
+  const findQuery = fold(find);
   const visible = useMemo(
-    () => (data?.playlists ?? []).filter((p) => !activeLang || p.lang === activeLang || p.collection === activeLang),
-    [data, activeLang],
+    () =>
+      (data?.playlists ?? []).filter((p) =>
+        findQuery
+          ? fold(`${p.title} ${p.description ?? ''} ${(p.artists ?? []).join(' ')}`).includes(findQuery)
+          : !activeLang || p.lang === activeLang || p.collection === activeLang,
+      ),
+    [data, activeLang, findQuery],
   );
-  const langLabel = shelves.find((l) => l.code === activeLang)?.label ?? 'Playlists';
+  const langLabel = findQuery ? `“${find.trim()}”` : (shelves.find((l) => l.code === activeLang)?.label ?? 'Playlists');
   const isShelf = (code: string) => data?.collections.some((c) => c.code === code) ?? false;
   const spotifyNeeded = needsSpotifyConnect(config, user);
+  const showFind = (data?.playlists.length ?? 0) > 12;
 
   return (
     <div className="screen">
@@ -117,8 +131,29 @@ export function Discovery() {
         <SpotifyGames games={data?.mine ?? []} onOpen={setOpen} onNew={() => setLibraryOpen(true)} />
       )}
 
-      {shelves.length > 0 && (
-        <div className="chip-row" role="group" aria-label="Playlist shelves" style={{ marginTop: spotifyNeeded || config?.spotifyLibrary ? 14 : 0 }}>
+      {showFind && (
+        <div className="find" style={{ marginTop: spotifyNeeded || config?.spotifyLibrary ? 14 : 0 }}>
+          <SearchIcon className="lead" />
+          <input
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Find a playlist or artist"
+            aria-label="Find a playlist"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+          {find && (
+            <button className="clear" onClick={() => setFind('')} aria-label="Clear">
+              <XIcon />
+            </button>
+          )}
+        </div>
+      )}
+
+      {shelves.length > 0 && !findQuery && (
+        <div className="chip-row" role="group" aria-label="Playlist shelves" style={{ marginTop: !showFind && (spotifyNeeded || config?.spotifyLibrary) ? 14 : 0 }}>
           {shelves.map((l) => (
             <button
               key={l.code}
@@ -138,7 +173,7 @@ export function Discovery() {
         </div>
       )}
 
-      {data && data.recent.length > 0 && (
+      {data && data.recent.length > 0 && !findQuery && (
         <div className="recent-row" aria-label="Recently played">
           {data.recent.map((r) => (
             <button key={r.playlist.id} className="recent-card" onClick={() => setOpen(r.playlist)}>
@@ -159,14 +194,16 @@ export function Discovery() {
 
       <div className="section-head">
         <h2>{langLabel}</h2>
-        <div className="segmented" role="group" aria-label="Filter">
-          <button aria-pressed={filter === 'popular'} onClick={() => setFilter('popular')}>
-            Popular
-          </button>
-          <button aria-pressed={filter === 'unplayed'} onClick={() => setFilter('unplayed')}>
-            Not played yet
-          </button>
-        </div>
+        {!findQuery && (
+          <div className="segmented" role="group" aria-label="Filter">
+            <button aria-pressed={filter === 'popular'} onClick={() => setFilter('popular')}>
+              Popular
+            </button>
+            <button aria-pressed={filter === 'unplayed'} onClick={() => setFilter('unplayed')}>
+              Not played yet
+            </button>
+          </div>
+        )}
       </div>
 
       {loadError && (
@@ -193,7 +230,9 @@ export function Discovery() {
 
       {data && visible.length === 0 && (
         <div className="empty">
-          {filter === 'unplayed'
+          {findQuery
+            ? 'No playlist matches that. Try an artist or a decade.'
+            : filter === 'unplayed'
             ? "You've played every playlist here. Beat your records!"
             : 'Playlists are being prepared. This takes a minute on a fresh server…'}
         </div>

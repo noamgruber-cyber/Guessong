@@ -64,6 +64,8 @@ export interface PlaylistCardDTO {
   source: 'seed' | 'import' | 'library';
   /** Themed shelf (COLLECTIONS code) the playlist belongs to, if any. */
   collection: string | null;
+  /** Its most frequent artists, for finding the playlist by artist (not shown). */
+  artists: string[];
 }
 
 export interface RecentPlaylistDTO {
