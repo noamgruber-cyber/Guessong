@@ -21,6 +21,9 @@ export function registerGameRoutes(api: FastifyInstance, ctx: Ctx) {
     return ctx.playlists.list(userId(req), q);
   });
 
+  // Loaded when the player starts typing in the find field, not with every card.
+  api.get('/playlists/artists', async () => ctx.playlists.artists());
+
   api.get('/playlists/:playlistId/summary', async (req) => {
     const { playlistId } = z.object({ playlistId: z.string() }).parse(req.params);
     return ctx.playlists.summary(playlistId, userId(req));

@@ -64,13 +64,16 @@ export interface PlaylistCardDTO {
   source: 'seed' | 'import' | 'library';
   /** Themed shelf (COLLECTIONS code) the playlist belongs to, if any. */
   collection: string | null;
-  /** Its most frequent artists, for finding the playlist by artist (not shown). */
-  artists: string[];
 }
 
 export interface RecentPlaylistDTO {
   playlist: PlaylistCardDTO;
   lastPlayedAt: string;
+}
+
+/** GET /playlists/artists: each shared playlist's main artists, for finding it by artist. */
+export interface PlaylistArtistsResponse {
+  artists: Record<string, string[]>;
 }
 
 export interface PlaylistsResponse {

@@ -133,13 +133,13 @@ All of these are configurable with `HINT_PENALTIES`, `SONG_HINT_UNLOCK_ATTEMPT` 
 - Live results from the iTunes Search API come first.
 - That API allows only about 20 calls a minute per server. So the server also ships a local catalog of about 23,500 songs in `server/data/catalog/`: up to 50 songs by every artist in the curated playlists and in Apple's current top-100 chart, for each storefront. `aliases.json` there lists other spellings of artist names, so "נועה קירל" also finds songs Apple lists under "Noa Kirel". Live versions and medleys rank below the studio song.
 - When Apple is rate-limiting, or returns only a few results, suggestions come from that catalog, ranked by text match and popularity. Being in the playlist plays no part in the ranking.
-- Songs whose title is exactly what was typed come first (up to three). Next, if the query spells out at least half of an artist's name, come three of that artist's best-known studio songs: "Brotherhood" lists songs called Brotherhood, then Brotherhood of Man's hits.
+- Songs whose title is exactly what was typed come first (up to three). Next, if the query spells out at least half of an artist's name, come three of that artist's best-known studio songs: "Brotherhood" lists songs called Brotherhood, then Brotherhood of Man's hits. These come from the static catalog only, never from tracks the server has stored (which include the playlists' own songs). A band's name counts whole: *Fire* doesn't find Earth, Wind & Fire, but *Prince* finds Prince & The Revolution because Prince is an artist in his own right.
 - Rebuild the catalog after changing the playlists with `npm run build-catalog`. It takes about 10 minutes, because it paces itself to Apple's limit.
 
 **Answer matching.** Guesses come from autocomplete over the provider's *whole* catalog, not just the playlist. The server looks up the guessed track itself; it never trusts titles sent by the client. A guess is correct on an id or ISRC match, or when the canonical title and the artist both match:
 
 - edition tags like *(Single Edit)*, *- 2011 Remaster* and *feat. X* are stripped
-- a name the title gives in brackets also counts: *בוא לים* matches Apple's *Bo Layam (בוא לים)*, and *Volare* matches *Nel Blu Dipinto di Blu (Volare)*
+- a name the title gives in brackets also counts against the other whole title: *בוא לים* matches Apple's *Bo Layam (בוא לים)*, and *Volare* matches *Nel Blu Dipinto di Blu (Volare)*. Two titles that only share a bracketed tag, like *A (Reprise)* and *B (Reprise)*, don't match
 - accents and punctuation are ignored, and small typos are tolerated in longer titles, but numbers must match ("Part 1" is not "Part 2")
 - the artists must share at least one credited artist
 
@@ -202,7 +202,7 @@ npm run ingest -- --only 80s-hits --force
 
 Hebrew playlists: Israeli Hits, Mizrahi Hits, Israeli Classics, New Israeli Pop and Israeli Rock, 40 songs each except Israeli Hits (26). Their songs are each artist's most popular tracks on Apple's Israeli store, with ids pinned.
 
-**Themed shelves.** `"collection": "eurovision"`, `"themes"` or `"moods"` puts a playlist on a themed chip, which Discovery shows before the language chips (`COLLECTIONS` in `shared/src/languages.ts`). A themed playlist still appears on its language's shelf. A playlist that mixes languages uses `"lang": "multi"` and appears only on its theme. Once there are more than 12 playlists, a "Find a playlist or artist" field above the chips searches every shelf by title, description and each playlist's eight most frequent artists.
+**Themed shelves.** `"collection": "eurovision"`, `"themes"` or `"moods"` puts a playlist on a themed chip, which Discovery shows before the language chips (`COLLECTIONS` in `shared/src/languages.ts`). A themed playlist still appears on its language's shelf. A playlist that mixes languages uses `"lang": "multi"` and appears only on its theme. Once there are more than 12 playlists, a "Find a playlist or artist" field above the chips searches every shelf, played or not, by title, description and each playlist's twelve most frequent lead artists. Those artists come from `GET /api/v1/playlists/artists`, which the client loads the first time someone types, so the playlist cards themselves don't carry them. Matching ignores case, accents and punctuation: *acdc* finds AC/DC and *guns n roses* finds Guns N’ Roses.
 
 | Shelf | Playlists |
 | --- | --- |
@@ -250,7 +250,7 @@ On a paid plan you can attach a disk at `/data` instead.
 ## Testing
 
 ```bash
-npm test                          # 85 unit + API tests: rules, matching, search, full rounds, Spotify mode and Spotify games (simulated APIs)
+npm test                          # 87 unit + API tests: rules, matching, search, full rounds, Spotify mode and Spotify games (simulated APIs)
 npm run build && npm run test:e2e # in Chromium: a full round with clip-timing checks, then a Spotify game against a fake Spotify + Deezer
 ```
 

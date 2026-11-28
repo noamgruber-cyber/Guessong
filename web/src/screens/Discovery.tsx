@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDuration, type PlaylistCardDTO, type PlaylistsResponse, type PlaylistSummaryResponse } from '@guessong/shared';
 import { api, ApiError, SPOTIFY_LOGIN_URL } from '../api';
@@ -10,9 +10,21 @@ import { Artwork, Avatar, RankBadge, ScorePill, Sheet, Spinner } from '../compon
 import { needsSpotifyConnect, useSession } from '../lib/session';
 import { haptic, plural, shareLink, storageGet, storageSet } from '../lib/util';
 
-/** Case- and accent-insensitive text for matching. */
+/** Text for matching: no case, accents or apostrophes, other punctuation as spaces. */
 function fold(s: string): string {
-  return s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/['’‘`´׳]/gu, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** "acdc" finds "AC/DC" and "guns n roses" finds "Guns N’ Roses". */
+function textMatches(text: string, query: string): boolean {
+  const t = fold(text);
+  return t.includes(query) || t.replace(/ /g, '').includes(query.replace(/ /g, ''));
 }
 
 export function Discovery() {
@@ -28,15 +40,19 @@ export function Discovery() {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [openWhenLoaded, setOpenWhenLoaded] = useState<string | null>(null);
   const [find, setFind] = useState('');
+  const [artists, setArtists] = useState<Record<string, string[]>>({});
+  const artistsRequested = useRef(false);
 
+  // The whole list, once: "Not played yet" filters it here, so finding a playlist
+  // always searches everything.
   const load = useCallback(async () => {
     try {
-      setData(await api.playlists(undefined, filter));
+      setData(await api.playlists());
       setLoadError(null);
     } catch (e) {
       setLoadError((e as Error).message);
     }
-  }, [filter]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -44,10 +60,10 @@ export function Discovery() {
 
   // Playlists ingest in the background on a fresh server: poll until some appear.
   useEffect(() => {
-    if (!data || data.playlists.length > 0 || filter !== 'popular') return;
+    if (!data || data.playlists.length > 0) return;
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
-  }, [data, filter, load]);
+  }, [data, load]);
 
   // Spotify OAuth round-trip feedback + resuming a challenge accepted before login.
   useEffect(() => {
@@ -90,21 +106,33 @@ export function Discovery() {
   const shelves = useMemo(() => [...(data?.collections ?? []), ...(data?.languages ?? [])], [data]);
   // With no saved choice, open on the first language; the themed chips sit in front of it.
   const activeLang = lang && shelves.some((l) => l.code === lang) ? lang : (data?.languages[0]?.code ?? shelves[0]?.code ?? '');
-  // Finding a playlist searches every shelf, by title and by the artists its description names.
-  const findQuery = fold(find);
+  const showFind = (data?.playlists.length ?? 0) > 12;
+  // Finding a playlist searches every shelf, played or not, by title, description and
+  // main artists. Hidden with the field (a short list), so the shelves can't get stuck.
+  const findQuery = showFind ? fold(find) : '';
+  // The artists load the first time the player searches.
+  useEffect(() => {
+    if (!findQuery || artistsRequested.current) return;
+    artistsRequested.current = true;
+    api
+      .playlistArtists()
+      .then((r) => setArtists(r.artists))
+      .catch(() => {
+        artistsRequested.current = false; // titles and descriptions still match; retry next time
+      });
+  }, [findQuery]);
   const visible = useMemo(
     () =>
       (data?.playlists ?? []).filter((p) =>
         findQuery
-          ? fold(`${p.title} ${p.description ?? ''} ${(p.artists ?? []).join(' ')}`).includes(findQuery)
-          : !activeLang || p.lang === activeLang || p.collection === activeLang,
+          ? textMatches(`${p.title} ${p.description ?? ''} ${(artists[p.id] ?? []).join(' ')}`, findQuery)
+          : (!activeLang || p.lang === activeLang || p.collection === activeLang) && (filter === 'popular' || !p.me),
       ),
-    [data, activeLang, findQuery],
+    [data, activeLang, findQuery, artists, filter],
   );
   const langLabel = findQuery ? `“${find.trim()}”` : (shelves.find((l) => l.code === activeLang)?.label ?? 'Playlists');
   const isShelf = (code: string) => data?.collections.some((c) => c.code === code) ?? false;
   const spotifyNeeded = needsSpotifyConnect(config, user);
-  const showFind = (data?.playlists.length ?? 0) > 12;
 
   return (
     <div className="screen">
@@ -232,7 +260,7 @@ export function Discovery() {
         <div className="empty">
           {findQuery
             ? 'No playlist matches that. Try an artist or a decade.'
-            : filter === 'unplayed'
+            : filter === 'unplayed' && data.playlists.length > 0
             ? "You've played every playlist here. Beat your records!"
             : 'Playlists are being prepared. This takes a minute on a fresh server…'}
         </div>

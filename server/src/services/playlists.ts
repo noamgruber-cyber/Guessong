@@ -9,6 +9,7 @@ import {
   type LeaderboardEntryDTO,
   type LeaderboardResponse,
   type PersonalBestDTO,
+  type PlaylistArtistsResponse,
   type PlaylistCardDTO,
   type PlaylistsResponse,
   type PlaylistSummaryResponse,
@@ -32,6 +33,9 @@ interface EntryRow {
   best_score: number;
   best_duration_ms: number;
 }
+
+/** How many artists per playlist the find field can match. */
+const MAX_FIND_ARTISTS = 12;
 
 export class Playlists {
   constructor(
@@ -76,32 +80,56 @@ export class Playlists {
     };
   }
 
-  private topArtistCache = new Map<string, { songCount: number; artists: string[] }>();
+  private artistCache = new Map<string, { version: string; artists: string[] }>();
 
-  /** The playlist's most frequent artists (up to 8), recomputed when its size changes. */
-  private topArtists(playlistId: string, songCount: number): string[] {
-    const hit = this.topArtistCache.get(playlistId);
-    if (hit && hit.songCount === songCount) return hit.artists;
+  /**
+   * Each shared playlist's main artists, for finding a playlist by artist. Capped, so
+   * it tells a playlist's flavour without listing its answers. A playlist's entry is
+   * recomputed when its tracks are replaced (every ingest bumps updated_at).
+   */
+  artists(): PlaylistArtistsResponse {
+    const out: Record<string, string[]> = {};
+    for (const { id, version } of all<{ id: string; version: string }>(
+      this.db,
+      `SELECT p.id, p.updated_at || ':' || COUNT(pt.track_id) AS version
+       FROM playlists p LEFT JOIN playlist_tracks pt ON pt.playlist_id = p.id
+       WHERE p.provider = ? AND p.status = 'ready' AND p.source_type != 'library'
+       GROUP BY p.id`,
+      this.provider(),
+    )) {
+      let hit = this.artistCache.get(id);
+      if (hit?.version !== version) {
+        hit = { version, artists: this.mainArtists(id) };
+        this.artistCache.set(id, hit);
+      }
+      out[id] = hit.artists;
+    }
+    return { artists: out };
+  }
+
+  /** Lead artists by number of songs, ties in playlist order. */
+  private mainArtists(playlistId: string): string[] {
     const counts = new Map<string, number>();
     for (const r of all<{ artists: string }>(
       this.db,
-      'SELECT t.artists FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id WHERE pt.playlist_id = ?',
+      `SELECT t.artists FROM playlist_tracks pt JOIN tracks t ON t.provider = ? AND t.id = pt.track_id
+       WHERE pt.playlist_id = ? ORDER BY pt.position`,
+      this.provider(),
       playlistId,
     )) {
-      let names: string[] = [];
+      let lead: string | undefined;
       try {
-        names = JSON.parse(r.artists) as string[];
+        lead = (JSON.parse(r.artists) as string[])[0];
       } catch {
         /* skip a malformed row */
       }
-      for (const n of names.slice(0, 1)) counts.set(n, (counts.get(n) ?? 0) + 1);
+      if (lead) counts.set(lead, (counts.get(lead) ?? 0) + 1);
     }
-    const artists = [...counts.entries()]
+    // Map order is first appearance and the sort is stable, so ties keep playlist order.
+    return [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
+      .slice(0, MAX_FIND_ARTISTS)
       .map(([n]) => n);
-    this.topArtistCache.set(playlistId, { songCount, artists });
-    return artists;
   }
 
   card(p: PlaylistRow, userId: string | null): PlaylistCardDTO {
@@ -119,7 +147,6 @@ export class Playlists {
       me: this.personalBest(p.id, userId),
       source: p.source_type,
       collection: p.collection ?? null,
-      artists: this.topArtists(p.id, songCount),
     };
   }
 

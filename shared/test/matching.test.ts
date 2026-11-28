@@ -106,6 +106,12 @@ describe('maskTitle', () => {
     // Edition tags are not alternate names.
     expect(titlesMatch('Come On Eileen (Single Edit)', 'Single Edit')).toBe(false);
     expect(titlesMatch('Bo Layam (בוא לים)', 'לים')).toBe(false);
+    // A tag both titles share doesn't make two different songs match.
+    expect(titlesMatch('Song A (Reprise)', 'Song B (Reprise)')).toBe(false);
+    expect(titlesMatch('Love Me (Prod. by Metro Boomin)', 'Hate Me (Prod. by Metro Boomin)')).toBe(false);
+    expect(titlesMatch('Shir Ahava (בהופעה)', 'Shir Acher (בהופעה)')).toBe(false);
+    expect(titlesMatch('Hello (Sped Up)', 'Goodbye (Sped Up)')).toBe(false);
+    expect(titlesMatch('Vol. 1 (Intro)', 'Vol. 2 (Intro)')).toBe(false);
   });
 
   it('never treats titles with different numbers as the same song', () => {
@@ -113,5 +119,7 @@ describe('maskTitle', () => {
     expect(titlesMatch('Symphony No. 5', 'Symphony No. 9')).toBe(false);
     expect(titlesMatch('22', '23')).toBe(false);
     expect(titlesMatch("Livin' on a Prayer", 'Living on a Prayer')).toBe(true);
+    expect(titlesMatch('Another Brick in the Wall (Part 1)', 'Another Brick in the Wall (Part 2)')).toBe(false);
+    expect(titlesMatch('Another Brick in the Wall, Pt. 2', 'Another Brick in the Wall (Part 2)')).toBe(true);
   });
 });

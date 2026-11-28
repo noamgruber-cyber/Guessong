@@ -190,17 +190,21 @@ export function titlesMatch(a: string, b: string): boolean {
   const na = normalizeTitle(a);
   const nb = normalizeTitle(b);
   if (na === nb) return true;
-  if (normalizeTitleLoose(a) === normalizeTitleLoose(b)) return true;
-  // A transliterated title with the original in brackets, or a song best known by its subtitle.
-  const formsA = [normalizeTitleLoose(a), ...bracketAlternates(a)];
-  const formsB = [normalizeTitleLoose(b), ...bracketAlternates(b)];
-  if (formsA.some((f) => formsB.includes(f))) return true;
-  // Tolerate punctuation/typo variants ("Livin' on a Prayer" / "Living on a Prayer")
-  // but never for very short titles where one letter changes the song, and never
-  // when the numbers differ ("Part 1" / "Part 2", "22" / "23").
+  // Never when the numbers differ ("Part 1" / "Part 2", "22" / "23"), brackets included.
   const digits = (s: string) => (s.match(/\d+/g) ?? []).join(' ');
   if (digits(na) !== digits(nb)) return false;
-  return Math.min(na.length, nb.length) >= 6 && similarity(na, nb) >= TITLE_SIMILARITY_THRESHOLD;
+  const la = normalizeTitleLoose(a);
+  const lb = normalizeTitleLoose(b);
+  if (la === lb) return true;
+  // A name in brackets can stand for the whole other title: "Bo Layam (בוא לים)" is
+  // "בוא לים". Two bracketed tags never match each other ("A (Reprise)" ≠ "B (Reprise)").
+  if (bracketAlternates(a).includes(lb) || bracketAlternates(b).includes(la)) return true;
+  // Tolerate punctuation/typo variants ("Livin' on a Prayer" / "Living on a Prayer",
+  // "Pt. 2" / "(Part 2)"), never for very short titles where one letter changes the
+  // song. The titles without brackets must agree too, so a long shared tag doesn't make
+  // two songs look alike ("Love Me (Prod. by …)" / "Hate Me (Prod. by …)").
+  const close = (x: string, y: string) => Math.min(x.length, y.length) >= 6 && similarity(x, y) >= TITLE_SIMILARITY_THRESHOLD;
+  return close(na, nb) && (close(la, lb) || la.startsWith(lb) || lb.startsWith(la));
 }
 
 export function matchGuess(target: MatchableTrack, guess: MatchableTrack): MatchResult {

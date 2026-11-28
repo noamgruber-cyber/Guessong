@@ -5,6 +5,7 @@ import type {
   HintType,
   LeaderboardResponse,
   MeResponse,
+  PlaylistArtistsResponse,
   PlaylistCardDTO,
   PlaylistsResponse,
   PlaylistSummaryResponse,
@@ -68,6 +69,7 @@ export const api = {
     if (filter) q.set('filter', filter);
     return request<PlaylistsResponse>('GET', `/playlists?${q}`);
   },
+  playlistArtists: () => request<PlaylistArtistsResponse>('GET', '/playlists/artists'),
   playlistSummary: (id: string) => request<PlaylistSummaryResponse>('GET', `/playlists/${id}/summary`),
   leaderboard: (id: string, page = 1, limit = 50) =>
     request<LeaderboardResponse>('GET', `/playlists/${id}/leaderboard?page=${page}&limit=${limit}`),

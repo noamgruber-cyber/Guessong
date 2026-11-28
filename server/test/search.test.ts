@@ -143,6 +143,28 @@ describe('SearchService', () => {
     expect(index.artistSongs('brotherhood of man', 'gb', 1).map((r) => r.id)).toEqual(['m1']);
   });
 
+  it('keeps band names whole and ignores songs the server has only seen', () => {
+    const index = new CatalogIndex();
+    index.addFile({
+      version: 1,
+      storefront: 'us',
+      builtAt: '',
+      tracks: [
+        ['e1', 'September', 'Earth, Wind & Fire', 1],
+        ['p1', 'When Doves Cry', 'Prince', 1],
+        ['p2', 'Purple Rain', 'Prince & The Revolution', 2],
+        ['s1', 'Tasty', 'Static & Ben El', 1],
+      ],
+    });
+    // A playlist track the server stored: never suggested by artist.
+    index.addTrack('x1', 'Secret Answer', ['Prince']);
+    expect(index.artistSongs('fire', 'us', 3)).toEqual([]);
+    expect(index.artistSongs('revolution', 'us', 3)).toEqual([]);
+    expect(index.artistSongs('earth wind', 'us', 3).map((r) => r.id)).toEqual(['e1']);
+    expect(index.artistSongs('prince', 'us', 3).map((r) => r.id)).toEqual(['p1', 'p2']);
+    expect(index.artistSongs('ben el', 'us', 3).map((r) => r.id)).toEqual(['s1']);
+  });
+
   it('falls back to the local catalog when the live API errors', async () => {
     const { search } = setup(
       fakeProvider(async () => {

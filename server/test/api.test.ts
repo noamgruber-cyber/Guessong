@@ -322,10 +322,22 @@ describe('themed shelves and fun facts', () => {
     expect(he.json.playlists.map((p: any) => p.id)).toContain('israel-at-eurovision');
     const en = await c.req('GET', '/api/v1/playlists?lang=en');
     expect(en.json.playlists.map((p: any) => p.id)).not.toContain('eurovision-winners');
-    // Cards carry their leading artists so Discovery can find a playlist by artist.
-    const eighties = en.json.playlists.find((p: any) => p.id === '80s-hits');
-    expect(eighties.artists).toContain('Michael Jackson');
-    expect(eighties.artists.length).toBeLessThanOrEqual(8);
+  });
+
+  it("lists each playlist's main artists for the find field, apart from the cards", async () => {
+    const c = new Client();
+    const list = await c.req('GET', '/api/v1/playlists');
+    expect(list.json.playlists[0]).not.toHaveProperty('artists');
+    const res = await c.req('GET', '/api/v1/playlists/artists');
+    expect(res.status).toBe(200);
+    const eighties: string[] = res.json.artists['80s-hits'];
+    expect(eighties).toContain('Michael Jackson');
+    expect(eighties.length).toBeLessThanOrEqual(12);
+    expect(new Set(eighties).size).toBe(eighties.length);
+    // Every shared playlist has an entry; the second call is served from the cache.
+    expect(Object.keys(res.json.artists).sort()).toEqual(list.json.playlists.map((p: any) => p.id).sort());
+    const again = await c.req('GET', '/api/v1/playlists/artists');
+    expect(again.json).toEqual(res.json);
   });
 
   it('shows the curated fun fact with the answer, never before', async () => {
