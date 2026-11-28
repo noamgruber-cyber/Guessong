@@ -98,6 +98,16 @@ describe('maskTitle', () => {
     expect(stripEditionTags('Bohemian Rhapsody - Remastered 2011')).toBe('Bohemian Rhapsody');
   });
 
+  it('accepts the name a title gives in brackets', () => {
+    // Apple lists some Hebrew songs transliterated, with the Hebrew in brackets.
+    expect(titlesMatch('Bo Layam (בוא לים)', 'בוא לים')).toBe(true);
+    expect(titlesMatch('Yamim Tovim (ימים טובים)', 'ימים טובים (Live)')).toBe(true);
+    expect(titlesMatch('Nel Blu Dipinto di Blu (Volare)', 'Volare')).toBe(true);
+    // Edition tags are not alternate names.
+    expect(titlesMatch('Come On Eileen (Single Edit)', 'Single Edit')).toBe(false);
+    expect(titlesMatch('Bo Layam (בוא לים)', 'לים')).toBe(false);
+  });
+
   it('never treats titles with different numbers as the same song', () => {
     expect(titlesMatch('Liked Song 7', 'Liked Song 3')).toBe(false);
     expect(titlesMatch('Symphony No. 5', 'Symphony No. 9')).toBe(false);

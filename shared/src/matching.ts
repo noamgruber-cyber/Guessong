@@ -178,11 +178,23 @@ export function similarity(a: string, b: string): number {
 
 export const TITLE_SIMILARITY_THRESHOLD = 0.9;
 
+/**
+ * Other names a title gives itself in brackets, once edition tags are gone:
+ * "Bo Layam (בוא לים)" → ["בוא לים"], "Nel Blu Dipinto di Blu (Volare)" → ["volare"].
+ */
+function bracketAlternates(title: string): string[] {
+  return [...stripEditionTags(title).matchAll(/[([]([^)\]]+)[)\]]/gu)].map((m) => basicNormalize(m[1])).filter((t) => t.length >= 2);
+}
+
 export function titlesMatch(a: string, b: string): boolean {
   const na = normalizeTitle(a);
   const nb = normalizeTitle(b);
   if (na === nb) return true;
   if (normalizeTitleLoose(a) === normalizeTitleLoose(b)) return true;
+  // A transliterated title with the original in brackets, or a song best known by its subtitle.
+  const formsA = [normalizeTitleLoose(a), ...bracketAlternates(a)];
+  const formsB = [normalizeTitleLoose(b), ...bracketAlternates(b)];
+  if (formsA.some((f) => formsB.includes(f))) return true;
   // Tolerate punctuation/typo variants ("Livin' on a Prayer" / "Living on a Prayer")
   // but never for very short titles where one letter changes the song, and never
   // when the numbers differ ("Part 1" / "Part 2", "22" / "23").
