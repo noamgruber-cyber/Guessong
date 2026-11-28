@@ -29,6 +29,7 @@ export const MULTILINGUAL = 'multi';
 export const COLLECTIONS: readonly LanguageInfo[] = [
   { code: 'eurovision', label: 'Eurovision', flag: '🎤' },
   { code: 'themes', label: 'Themes', flag: '✨' },
+  { code: 'moods', label: 'Moods', flag: '🎭' },
 ];
 
 export function collectionInfo(code: string): LanguageInfo {
