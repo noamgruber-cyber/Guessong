@@ -35,6 +35,11 @@ async function main() {
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`Guessong (${config.provider}) listening on ${config.publicUrl}`);
   console.log(`\n  ▶ Guessong running in ${config.provider} mode → ${config.publicUrl}\n`);
+  if (config.spotify.clientId) {
+    // Spotify rejects sign-in ("redirect_uri: Not matching configuration") unless this
+    // exact address is listed under Redirect URIs in the Spotify app's settings.
+    console.log(`  ▶ Spotify redirect URI (must be listed in the Spotify dashboard): ${config.spotify.redirectUri}\n`);
+  }
 
   if (config.ingestOnStart) {
     // Resolve curated playlists in the background; each becomes playable as soon as it's ready.

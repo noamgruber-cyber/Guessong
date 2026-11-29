@@ -74,6 +74,8 @@ Setup:
 2. Add the redirect URI, which must match exactly:
    - on Render: `https://YOUR-APP.onrender.com/api/v1/auth/spotify/callback`
    - locally: `http://127.0.0.1:5173/api/v1/auth/spotify/callback`
+
+   The server prints the exact address it uses at startup ("Spotify redirect URI …", in Render's **Logs**). If Spotify shows *redirect_uri: Not matching configuration*, the two differ: copy that line into the dashboard's Redirect URIs, press **Add**, then **Save** at the bottom of the page.
 3. Under **User Management**, add the name and Spotify email of each friend (max 5 including you). Anyone not on the list sees "This Spotify account isn't on Guessong's invite list yet."
 4. Set `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. On Render that's the service's **Environment** tab, then **Save, rebuild and deploy**. Locally it's `.env`. Leave `MUSIC_PROVIDER` as `apple`.
 
