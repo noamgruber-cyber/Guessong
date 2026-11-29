@@ -310,7 +310,7 @@ describe('themed shelves and fun facts', () => {
   it('lists collections before languages and filters by them', async () => {
     const c = new Client();
     const res = await c.req('GET', '/api/v1/playlists');
-    expect(res.json.collections.map((x: any) => x.code)).toEqual(['eurovision', 'themes']);
+    expect(res.json.collections.map((x: any) => x.code)).toEqual(['eurovision', 'themes', 'moods']);
     expect(res.json.collections[0]).toMatchObject({ label: 'Eurovision', flag: '🎤' });
     // Multilingual playlists get no language chip of their own.
     expect(res.json.languages.map((l: any) => l.code)).not.toContain('multi');
@@ -334,6 +334,10 @@ describe('themed shelves and fun facts', () => {
     expect(eighties).toContain('Michael Jackson');
     expect(eighties.length).toBeLessThanOrEqual(12);
     expect(new Set(eighties).size).toBe(eighties.length);
+    // Other spellings from aliases.json follow, so either script finds the playlist.
+    const oldies: string[] = res.json.artists['israeli-oldies'];
+    expect(oldies).toContain('שלמה ארצי');
+    expect(oldies).toContain('shlomo artzi');
     // Every shared playlist has an entry; the second call is served from the cache.
     expect(Object.keys(res.json.artists).sort()).toEqual(list.json.playlists.map((p: any) => p.id).sort());
     const again = await c.req('GET', '/api/v1/playlists/artists');

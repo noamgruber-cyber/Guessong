@@ -61,14 +61,22 @@ async function itunes(path: string): Promise<ItunesRow[]> {
 
 async function chartSongIds(storefront: string): Promise<string[]> {
   const url = `https://rss.marketingtools.apple.com/api/v2/${storefront}/music/most-played/100/songs.json`;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const body = (await res.json()) as { feed?: { results?: { id: string }[] } };
-    return (body.feed?.results ?? []).map((r) => r.id);
-  } catch {
-    return [];
+  // The feed sometimes answers 504; a few tries keep the chart artists in the catalog.
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const body = (await res.json()) as { feed?: { results?: { id: string }[] } };
+        return (body.feed?.results ?? []).map((r) => r.id);
+      }
+      if (res.status === 404) return []; // no chart for this storefront
+    } catch {
+      /* retry */
+    }
+    if (attempt < 4) await sleep(5_000 * attempt);
   }
+  console.warn(`[${storefront}] chart feed unavailable; building from playlist artists only`);
+  return [];
 }
 
 function chunk<T>(xs: T[], n: number): T[][] {

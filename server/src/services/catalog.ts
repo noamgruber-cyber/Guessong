@@ -72,6 +72,25 @@ export interface IngestReport {
   pins: Record<string, string>;
 }
 
+/**
+ * What a seed playlist was last ingested from. Notes and pinned ids join the hash only
+ * when present, so playlists without them keep their old ref; a changed pin (a better
+ * version of the same seed) re-resolves the playlist even though its seeds read the same.
+ */
+export function seedSourceRef(providerId: string, seed: SeedPlaylist): string {
+  const pin = (t: SeedTrack) => (providerId === 'apple' ? t.apple : providerId === 'spotify' ? t.spotify : undefined);
+  return sha1(
+    JSON.stringify({
+      p: providerId,
+      t: seed.tracks.map((t) => {
+        const base = t.note ? [t.title, t.artist, t.startAt ?? '', t.note] : [t.title, t.artist, t.startAt ?? ''];
+        const id = pin(t);
+        return id ? [...base, `#${id}`] : base;
+      }),
+    }),
+  );
+}
+
 export class Catalog {
   /** Set when Spotify-library games are enabled: resolves `dz:` track ids. */
   deezer: DeezerClient | null = null;
@@ -266,13 +285,7 @@ export class Catalog {
     opts: { force?: boolean; log?: (msg: string) => void } = {},
   ): Promise<IngestReport | null> {
     const log = opts.log ?? (() => {});
-    // Notes join the hash only when present, so playlists without them keep their old ref.
-    const sourceRef = sha1(
-      JSON.stringify({
-        p: this.provider.id,
-        t: seed.tracks.map((t) => (t.note ? [t.title, t.artist, t.startAt ?? '', t.note] : [t.title, t.artist, t.startAt ?? ''])),
-      }),
-    );
+    const sourceRef = seedSourceRef(this.provider.id, seed);
     const existing = this.getPlaylist(seed.id);
     const t0 = now();
     if (existing && existing.source_ref === sourceRef && existing.status === 'ready' && !opts.force) {

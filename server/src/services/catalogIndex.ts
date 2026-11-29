@@ -146,6 +146,12 @@ export class CatalogIndex {
     this.byId.set(id, e);
   }
 
+  /** Other spellings of an artist's name from aliases.json ("Idan Raichel" → "עידן רייכל"). */
+  spellings(artist: string): string[] {
+    const own = normalizeTitle(artist);
+    return [...new Set(aliasNames(artist, this.aliases))].filter((name) => name !== own);
+  }
+
   get size() {
     let n = this.extra.size;
     for (const list of this.byStorefront.values()) n += list.length;

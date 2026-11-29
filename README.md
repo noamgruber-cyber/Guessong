@@ -202,6 +202,17 @@ npm run ingest -- --only 80s-hits --force
 
 Hebrew playlists: Israeli Hits, Mizrahi Hits, Israeli Classics, New Israeli Pop and Israeli Rock, 40 songs each except Israeli Hits (26). Their songs are each artist's most popular tracks on Apple's Israeli store, with ids pinned.
 
+A second, larger set was built from a big hand-sorted list of favorite songs (about 2,000, sorted by style and mood), each matched to Apple by title and artist. A Hebrew title can match an artist Apple spells in Latin letters ("Hatikva 6" for התקווה 6). Every match was checked for remixes, covers, lullaby and live versions, which were swapped for the studio original or dropped. Left out: reality-show performances (credited to the show, so a guess of the original would fail), instrumental, karaoke and sped-up versions, and songs not in the playlist's store. Any one artist is capped at about a tenth of a playlist.
+
+| Shelf | Playlists |
+| --- | --- |
+| 🇮🇱 Hebrew | Israeli Oldies (148), Israeli '90s & 2000s (127), Israeli Indie (46), Hebrew Pop Hits (140), Hebrew Singer-Songwriters (93), Mizrahi Classics (33), Mediterranean Hits (94), Israeli Hip-Hop (28) |
+| 🇺🇸 English | Rock 'n' Roll Oldies (39), Classic Rock (86), Disco, Soul & Funk (29), Back to the '80s (98), Alt-Rock '90s & 2000s (72), Hard Rock & Metal (23), Y2K Pop (62), 2010s Pop (188), 2020s Pop (90), Hip-Hop & R&B (34), Dance & EDM (47), Indie & Alternative (66), Folk & Country (32) |
+| 🎭 Moods | Party Starters (236), Car Singalongs (252), Workout Energy (106), Feel-Good Songs (168), Warm & Cozy (68), Calm & Quiet (59), Sad Songs (132), Goosebumps (118), Love Songs (126), all on the English shelf too; Israeli Party (25, Hebrew shelf too) |
+| ✨ Themes | Hebrew Kids' Classics (22, Hebrew shelf too), Funny Songs & Memes (20, mixed languages) |
+
+A round draws its songs at random from the playlist, so big playlists play differently each time.
+
 **Themed shelves.** `"collection": "eurovision"`, `"themes"` or `"moods"` puts a playlist on a themed chip, which Discovery shows before the language chips (`COLLECTIONS` in `shared/src/languages.ts`). A themed playlist still appears on its language's shelf. A playlist that mixes languages uses `"lang": "multi"` and appears only on its theme. Once there are more than 12 playlists, a "Find a playlist or artist" field above the chips searches every shelf, played or not, by title, description and each playlist's twelve most frequent lead artists. Those artists come from `GET /api/v1/playlists/artists`, which the client loads the first time someone types, so the playlist cards themselves don't carry them. Matching ignores case, accents and punctuation: *acdc* finds AC/DC and *guns n roses* finds Guns N’ Roses.
 
 | Shelf | Playlists |

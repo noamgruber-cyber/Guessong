@@ -41,6 +41,8 @@ export class Playlists {
   constructor(
     private db: Db,
     private catalog: Catalog,
+    /** Other spellings of an artist, so a Hebrew name finds a playlist Apple credits in Latin letters. */
+    private spellings: (artist: string) => string[] = () => [],
   ) {}
 
   private provider() {
@@ -83,9 +85,10 @@ export class Playlists {
   private artistCache = new Map<string, { version: string; artists: string[] }>();
 
   /**
-   * Each shared playlist's main artists, for finding a playlist by artist. Capped, so
-   * it tells a playlist's flavour without listing its answers. A playlist's entry is
-   * recomputed when its tracks are replaced (every ingest bumps updated_at).
+   * Each shared playlist's main artists, for finding a playlist by artist, followed by
+   * their other spellings. Capped, so it tells a playlist's flavour without listing its
+   * answers. A playlist's entry is recomputed when its tracks are replaced (every ingest
+   * bumps updated_at).
    */
   artists(): PlaylistArtistsResponse {
     const out: Record<string, string[]> = {};
@@ -99,7 +102,8 @@ export class Playlists {
     )) {
       let hit = this.artistCache.get(id);
       if (hit?.version !== version) {
-        hit = { version, artists: this.mainArtists(id) };
+        const main = this.mainArtists(id);
+        hit = { version, artists: [...new Set([...main, ...main.flatMap((a) => this.spellings(a))])] };
         this.artistCache.set(id, hit);
       }
       out[id] = hit.artists;

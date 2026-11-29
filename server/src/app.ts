@@ -63,7 +63,7 @@ export async function buildApp(opts: BuildOptions): Promise<{ app: FastifyInstan
   const catalog = new Catalog(db, providers.music, config, index);
   catalog.deezer = providers.deezer;
   catalog.indexKnownTracks();
-  const playlists = new Playlists(db, catalog);
+  const playlists = new Playlists(db, catalog, (artist) => index.spellings(artist));
   const rounds = new Rounds(db, catalog, playlists, providers.music, config);
   const search = new SearchService(providers.music, catalog, index);
   const library =
