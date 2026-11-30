@@ -1,0 +1,10 @@
+{
+  "about": "Artist names that Apple translates or stylizes instead of transliterating, so the Hebrew/Latin comparison can't see they are the same act. Each group lists the Spotify spelling first. Used by scripts/match-previews.ts on top of Guessong's server/data/catalog/aliases.json.",
+  "artists": [
+    ["תיסלם", "T-SLAM"],
+    ["המכשפות", "The Witches"],
+    ["איזי", "E-Z"],
+    ["הפרויקט של רביבו", "The Revivo Project"],
+    ["מועדון הקצב של אביהו פנחסוב", "The Avihu Pinhasov Rhythm Club"]
+  ]
+}
