@@ -9,14 +9,17 @@ the same stack as Guessong (Vite, React 18, TypeScript, Vitest).
 
 - **Tap to start.** This one tap unlocks audio on iPhone and Android. The app opens at the first
   song you haven't saved yet.
-- **Chips** are multi-select toggles. They start out set from `guess`. **אף אחת** clears them all.
+- **Chips** are multi-select toggles (11 moods). They start out set from `guess`. When the guess
+  has P and the title or an artist is in Hebrew, F (חפלה) is added too. **אף אחת** clears them
+  all.
 - **Swipe up or down** to move. Leaving a song saves its selection; there is no confirm button.
   When you scroll back, a saved song shows **נשמר ✓**, and you can still change it.
 - **Tap the artwork** to pause or resume. Previews loop.
 - **ייצוא** (always at the top) copies the export string to the clipboard and opens a sheet with
   the text and a `.txt` download.
 - Progress lives in `localStorage` (key `moodTagger.v1`) in that browser on that device.
-- On a laptop: ↑/↓ move, 1–9 toggle the moods in button order, 0 = none, space = pause.
+- On a laptop: ↑/↓ move, 1–9 toggle the first nine moods in button order (E and L have no key),
+  0 = none, space = pause.
 
 ### Export contract
 
@@ -25,18 +28,21 @@ MOODS 47:HN 52:- 53:SE
 ```
 
 The line starts with `MOODS`. After it comes one `i:codes` entry for every saved song, in queue
-order. Codes inside an entry follow the button order `P C W H N R S E L`. `-` means no mood.
-Songs you haven't saved are left out. The song on screen is saved when you scroll away from it
+order. Codes inside an entry follow the button order `P F C W H N R O S E L`. `-` means no mood.
+Songs you haven't saved are left out. Selections saved before F and O were added load and export
+unchanged (same `localStorage` key and shape). The song on screen is saved when you scroll away from it
 (or reach the end card), not when you export.
 
 | Code | Mood |
 | --- | --- |
 | P | מסיבה ורחבה |
+| F | חפלה |
 | C | לצעוק באוטו |
 | W | אימון ואנרגיה |
 | H | שמח ומרים |
 | N | נעים וחמים |
 | R | רגוע ושקט |
+| O | פוקוס ולימודים |
 | S | עצוב |
 | E | מרגש |
 | L | שירי אהבה |

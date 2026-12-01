@@ -25,9 +25,25 @@ const BASE = `http://127.0.0.1:${PORT}/`;
 const OUT = process.env.E2E_OUT ?? join(ROOT, 'e2e-screenshots');
 const QUEUE = JSON.parse(readFileSync(join(ROOT, 'mood_queue.json'), 'utf8'));
 const PREVIEWS = JSON.parse(readFileSync(join(ROOT, 'data/previews.json'), 'utf8'));
-const ORDER = 'PCWHNRSEL';
-const LABELS = { P: 'מסיבה ורחבה', C: 'לצעוק באוטו', W: 'אימון ואנרגיה', H: 'שמח ומרים', N: 'נעים וחמים', R: 'רגוע ושקט', S: 'עצוב', E: 'מרגש', L: 'שירי אהבה' };
+const ORDER = 'PFCWHNROSEL';
+const LABELS = {
+  P: 'מסיבה ורחבה',
+  F: 'חפלה',
+  C: 'לצעוק באוטו',
+  W: 'אימון ואנרגיה',
+  H: 'שמח ומרים',
+  N: 'נעים וחמים',
+  R: 'רגוע ושקט',
+  O: 'פוקוס ולימודים',
+  S: 'עצוב',
+  E: 'מרגש',
+  L: 'שירי אהבה',
+};
 const norm = (codes) => [...ORDER].filter((c) => codes.includes(c)).join('');
+const HEBREW = /[\u0590-\u05FF]/;
+/** Expected pre-selection: the guess, plus F for a Hebrew song whose guess has P. */
+const initial = (s) => norm(s.guess + (s.guess.includes('P') && (HEBREW.test(s.title) || s.artists.some((a) => HEBREW.test(a))) ? 'F' : ''));
+const saveKey = 'moodTagger.v1';
 
 mkdirSync(OUT, { recursive: true });
 const fail = (msg) => {
@@ -210,7 +226,7 @@ async function run() {
     await expectAudioFor(page, k);
     const song = QUEUE[k];
     const cur = await chipsOf(page, song);
-    assert(cur === norm(song.guess), `song ${song.i}: chips ${cur} should be preselected from guess "${song.guess}"`);
+    assert(cur === initial(song), `song ${song.i}: chips ${cur} should be preselected as ${initial(song)} (guess "${song.guess}")`);
     const { click, result } = actions[k](cur);
     for (const c of click) {
       if (c === 'none') await cardFor(page, song).getByRole('button', { name: 'אף אחת' }).click();
@@ -268,7 +284,7 @@ async function run() {
   await page.screenshot({ path: join(OUT, '05-edited.png') });
   await swipe(page, cdp, 'up');
   // Song 6 was on screen after the reload and then scrolled away from: saved with its guess.
-  expected[QUEUE[5].i] = norm(QUEUE[5].guess);
+  expected[QUEUE[5].i] = initial(QUEUE[5]);
   const got2 = await exportString(page);
   const want2 = `MOODS ${QUEUE.slice(0, 6)
     .map((s) => `${s.i}:${expected[s.i] || '-'}`)
@@ -300,22 +316,103 @@ async function run() {
     log('no Spotify-fallback song followed by an iTunes song: skipped the fallback check');
   }
 
-  // ---- 4. small phone layout ----
-  const ctx3 = await browser.newContext({ ...devices['iPhone SE'] });
-  const p3 = await ctx3.newPage();
-  await p3.goto(BASE);
-  await p3.getByRole('button', { name: 'הקישו להתחלה' }).click();
-  await p3.waitForTimeout(800);
-  const fits = await p3.evaluate(() => {
-    const card = document.querySelector('section.card .card-inner');
-    const none = card.querySelector('.none-btn').getBoundingClientRect();
-    const art = card.querySelector('.art').getBoundingClientRect();
-    return { noneBottom: none.bottom, vh: window.innerHeight, art: Math.round(art.width) };
-  });
-  assert(fits.noneBottom <= fits.vh, `iPhone SE: "אף אחת" is cut off (${fits.noneBottom} > ${fits.vh})`);
-  log(`iPhone SE: everything fits, artwork ${fits.art}px`);
-  await p3.screenshot({ path: join(OUT, '07-iphone-se.png') });
-  await ctx3.close();
+  // ---- 4. all 11 chips fit without scrolling inside the card (iTunes and Spotify cards) ----
+  const spotifyAt = QUEUE.findIndex((x) => PREVIEWS[String(x.i)]?.s === 'spotify');
+  for (const name of ['iPhone SE', 'iPhone 13']) {
+    for (const [label, k] of [
+      ['iTunes card', 0],
+      ['Spotify card', spotifyAt],
+    ]) {
+      const c = await browser.newContext({ ...devices[name] });
+      if (k > 0) await c.addInitScript(([key, reviewed]) => localStorage.setItem(key, JSON.stringify({ sel: {}, reviewed })), [saveKey, QUEUE.slice(0, k).map((x) => x.i)]);
+      const p = await c.newPage();
+      await p.goto(BASE);
+      await p.getByRole('button', { name: 'הקישו להתחלה' }).click();
+      assert((await currentIndex(p)) === k, `${name}: should open song #${k + 1}`);
+      if (k > 0) await cardFor(p, QUEUE[k]).locator('iframe').waitFor();
+      await p.waitForTimeout(600);
+      const fit = await p.evaluate((i) => {
+        const card = document.querySelector(`section.card[data-i="${i}"] .card-inner`);
+        const boxes = [...card.querySelectorAll('.chip, .none-btn')].map((b) => b.getBoundingClientRect());
+        return {
+          chips: card.querySelectorAll('.chip').length,
+          lowest: Math.max(...boxes.map((b) => b.bottom)),
+          highest: Math.min(...boxes.map((b) => b.top)),
+          vh: window.innerHeight,
+          overflow: card.scrollHeight - card.clientHeight,
+          art: Math.round(card.querySelector('.art').getBoundingClientRect().width),
+        };
+      }, QUEUE[k].i);
+      assert(fit.chips === 11, `${name} ${label}: ${fit.chips} chips`);
+      assert(fit.highest >= 0 && fit.lowest <= fit.vh, `${name} ${label}: chips run off screen (${fit.highest}..${fit.lowest} of ${fit.vh})`);
+      assert(fit.overflow <= 0, `${name} ${label}: card content overflows by ${fit.overflow}px`);
+      for (const code of ORDER) assert(await cardFor(p, QUEUE[k]).getByRole('button', { name: LABELS[code], exact: true }).isVisible(), `${name}: ${code} hidden`);
+      log(`${name}, ${label}: all 11 chips and "אף אחת" on screen, no overflow, artwork ${fit.art}px`);
+      await p.screenshot({ path: join(OUT, `07-${name.replace(/\W+/g, '-')}-${label.split(' ')[0]}.png`) });
+      await c.close();
+    }
+  }
+
+  // ---- 5. selections saved by the 9-mood version survive; F and O export ----
+  {
+    const c = await browser.newContext({ ...devices['iPhone 13'] });
+    await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+    // Exactly what the old version wrote: same key and shape, 47 tagged HN, 52 tagged "-".
+    await c.addInitScript(
+      ([key, v]) => {
+        if (!sessionStorage.getItem('seeded')) {
+          localStorage.setItem(key, v);
+          sessionStorage.setItem('seeded', '1');
+        }
+      },
+      [saveKey, JSON.stringify({ sel: { 47: 'HN', 52: '' }, reviewed: [47, 52] })],
+    );
+    const p = await c.newPage();
+    p.on('pageerror', (e) => fail(`page error: ${e.message}`));
+    const t = await c.newCDPSession(p);
+    await p.goto(BASE);
+    await p.getByText('ממשיכים משיר 3').waitFor();
+    await p.getByRole('button', { name: 'הקישו להתחלה' }).click();
+    assert((await exportString(p)) === 'MOODS 47:HN 52:-', 'old saved data should export unchanged');
+    await swipe(p, t, 'down');
+    await swipe(p, t, 'down');
+    assert((await chipsOf(p, QUEUE[0])) === 'HN', 'song 47 should still show HN');
+    assert((await cardFor(p, QUEUE[1]).getByRole('button', { name: 'אף אחת' }).getAttribute('aria-pressed')) === 'true', 'song 52 should still show none');
+    log('selections saved by the 9-mood version load unchanged (47:HN, 52:-)');
+    // Still editable: 47 → P + F.
+    for (const code of ['H', 'N', 'P', 'F']) await cardFor(p, QUEUE[0]).getByRole('button', { name: LABELS[code], exact: true }).click();
+    assert((await chipsOf(p, QUEUE[0])) === 'PF', 'song 47 should now be PF');
+    await swipe(p, t, 'up');
+    await swipe(p, t, 'up');
+    // 56 (guess empty) → R + O.
+    for (const code of ['O', 'R']) await cardFor(p, QUEUE[2]).getByRole('button', { name: LABELS[code], exact: true }).click();
+    await p.screenshot({ path: join(OUT, '08-new-moods.png') });
+    await swipe(p, t, 'up');
+    const want = `MOODS 47:PF 52:- ${QUEUE[2].i}:RO`;
+    let got = await exportString(p);
+    assert(got === want, `F/O export\n  got  ${got}\n  want ${want}`);
+    await p.reload();
+    await p.getByRole('button', { name: 'הקישו להתחלה' }).click();
+    got = await exportString(p);
+    assert(got === want, `F/O export after reload\n  got  ${got}\n  want ${want}`);
+    log(`F and O export in button order, also after a reload: ${got}`);
+    await c.close();
+  }
+
+  // ---- 6. F is pre-selected for a Hebrew party guess only ----
+  for (const k of [QUEUE.findIndex((x) => x.guess.includes('P') && HEBREW.test(x.title)), QUEUE.findIndex((x) => x.guess.includes('P') && !HEBREW.test(x.title + x.artists.join('')))]) {
+    if (k < 0) continue;
+    const song = QUEUE[k];
+    const c = await browser.newContext({ ...devices['iPhone 13'] });
+    await c.addInitScript(([key, reviewed]) => localStorage.setItem(key, JSON.stringify({ sel: {}, reviewed })), [saveKey, QUEUE.slice(0, k).map((x) => x.i)]);
+    const p = await c.newPage();
+    await p.goto(BASE);
+    await p.getByRole('button', { name: 'הקישו להתחלה' }).click();
+    const chips = await chipsOf(p, song);
+    assert(chips === initial(song), `song ${song.i} (${song.title}, guess ${song.guess}): chips ${chips}, want ${initial(song)}`);
+    log(`song ${song.i} "${song.title}" (guess ${song.guess}) opens with ${chips}`);
+    await c.close();
+  }
 
   await browser.close();
   console.log(`\nE2E passed. Screenshots in ${OUT}`);

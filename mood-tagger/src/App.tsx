@@ -3,7 +3,7 @@ import queueData from '../mood_queue.json';
 import previewData from '../data/previews.json';
 import { PreviewPlayer, type PlayerState } from './audio.ts';
 import { formatExport } from './exportFormat.ts';
-import { MOODS, normalizeCodes, toggleCode } from './moods.ts';
+import { initialCodes, MOODS, toggleCode } from './moods.ts';
 import { firstUnreviewed, loadProgress, saveProgress, type Progress } from './storage.ts';
 import type { PreviewEntry, PreviewMap, QueueSong } from './types.ts';
 
@@ -23,7 +23,7 @@ function sourceOf(song: QueueSong, failed: ReadonlySet<number>): PreviewEntry {
 }
 
 function selectionOf(song: QueueSong, sel: Record<string, string>): string {
-  return sel[song.i] ?? normalizeCodes(song.guess);
+  return sel[song.i] ?? initialCodes(song);
 }
 
 async function copyText(text: string): Promise<boolean> {

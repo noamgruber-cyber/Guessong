@@ -171,7 +171,8 @@ a {
 
 .art-wrap {
   flex: 1 1 auto;
-  min-height: 96px;
+  /* Small enough that 11 chips + a Spotify embed still fit on a 320×568 iPhone SE. */
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
