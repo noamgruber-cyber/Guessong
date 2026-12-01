@@ -108,3 +108,17 @@ checks the artwork tap, the export string (sheet and clipboard), and that a relo
 first unsaved song with earlier selections still editable. It runs a Spotify-fallback song, whose
 embed has to unmount when you scroll away, and checks the layout at iPhone SE size.
 
+
+## Deploy (Render static site)
+
+Render dashboard → **New** → **Static Site** → repository `noamgruber-cyber/guessong`, then:
+
+| Field | Value |
+| --- | --- |
+| Branch | `claude/spotify-mood-tagger-ynmbk3` |
+| Root Directory | `mood-tagger` |
+| Build Command | `npm ci && npm run build` |
+| Publish Directory | `dist` |
+
+No environment variables are needed. Static sites are free and don't sleep. Each push to the
+branch redeploys. The build uses relative paths, so any other static host works too.
